@@ -179,16 +179,21 @@ function emaSeries(vals, p) {
       rsOk: rs3m != null && rs3m > 0,
     };
     const passHard = Object.values(hard).every(Boolean);
-    // Score (0-100) only for those passing hard filters
-    let buyScore = null;
+    // ---- Proposed Buy Score (100 pts) ----
+    const cap = (v, max) => Math.max(0, Math.min(max, v));
+    const rr = (riskPct && riskPct > 0 && upside != null) ? upside / riskPct : null;
+    let scoreParts = null, buyScore = null;
     if (passHard) {
-      buyScore = 0;
-      buyScore += Math.max(0, 30 - (buyAgeDays || 99) * 1.5);                // freshness up to 30
-      buyScore += Math.max(0, Math.min(25, 25 - riskPct * 1.2));            // lower risk up to 25
-      buyScore += Math.max(0, Math.min(20, (upside / Math.max(riskPct, 1)) * 8)); // reward/risk up to 20
-      buyScore += Math.max(0, Math.min(15, ((volRatio || 0) - 1.5) * 10));  // volume up to 15
-      buyScore += (closeAboveTop ? 10 : 0);                                  // holding above box top +10
-      buyScore = Math.round(Math.min(100, buyScore));
+      scoreParts = {
+        relativeStrength: cap((rs3m || 0) * 2.5, 25),                        // vs NIFTY, 10% RS = full 25
+        highProximity: cap(15 + (nearHigh ?? -15) * 1.5, 15),                // at 52W high = 15, -10% = 0
+        volumeStrength: cap(5 + ((volRatio ?? 1.5) - 1.5) * 5, 15),          // 1.5x=5, 3.5x=15
+        trendAlignment: (above200 ? 5 : 0) + (dma50above200 ? 5 : 0) + (dma50SlopeUp ? 5 : 0),
+        projectedRR: cap((rr || 0) * 5, 15),                                 // RR 3 = full 15
+        freshness: cap(10 - (buyAgeDays ?? 14) * (10 / 14), 10),              // 0d=10, 14d=0
+        riskEfficiency: cap(5 - (riskPct ?? 12) * (5 / 12), 5),               // 0% risk=5, 12%=0
+      };
+      buyScore = Math.round(Object.values(scoreParts).reduce((a, b) => a + b, 0));
     }
 
     results.push({
@@ -202,7 +207,7 @@ function emaSeries(vals, p) {
       currentSL,
       target,
       riskPct, upside, buyAgeDays, volRatio, closeAboveTop,
-      hard, passHard, buyScore,
+      hard, passHard, buyScore, scoreParts,
       // v1.1 review metrics (informational / optional filters)
       atr14: (() => { const a = atrSeriesFromCandles(candles); return a.length ? a[a.length - 1] : null; })(),
       boxQuality: box ? {

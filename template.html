@@ -445,13 +445,16 @@ function renderRec(){
     const s=out[+tr.dataset.i];tr.classList.add('open');
     const d=document.createElement('tr');d.className='detail';
     const why=Object.entries(HARD_LABELS).map(([k,v])=>`<div class="rline"><span>${v}</span><b class="${s.hard[k]?'pass':'fail'}">${s.hard[k]?'✓ PASS':'✗ FAIL'}</b></div>`).join('');
+    const sp=s.scoreParts||{};
     const sc=[
-      ['Signal freshness',Math.max(0,30-(s.buyAgeDays||99)*1.5),30],
-      ['Low risk',Math.max(0,Math.min(25,25-s.riskPct*1.2)),25],
-      ['Reward / risk',Math.max(0,Math.min(20,(s.upside/Math.max(s.riskPct,1))*8)),20],
-      ['Volume strength',Math.max(0,Math.min(15,((s.volRatio||0)-1.5)*10)),15],
-      ['Above box top',s.closeAbove?10:0,10],
-    ].map(([n,v,m])=>`<div class="rline"><span>${n}</span><b>${v.toFixed(0)} / ${m}</b></div>`).join('');
+      ['Relative strength vs NIFTY',sp.relativeStrength,25],
+      ['52-week high proximity',sp.highProximity,15],
+      ['Breakout volume strength',sp.volumeStrength,15],
+      ['Trend alignment (50/200 DMA)',sp.trendAlignment,15],
+      ['Projected reward/risk',sp.projectedRR,15],
+      ['Breakout freshness',sp.freshness,10],
+      ['Risk efficiency',sp.riskEfficiency,5],
+    ].map(([n,v,m])=>`<div class="rline"><span>${n}</span><b>${(v||0).toFixed(0)} / ${m}</b></div>`).join('');
     d.innerHTML=`<td colspan="13"><div class="dinner">
       <div class="dcol"><h4>Why it passed (all hard filters)</h4>${why}</div>
       <div class="dcol"><h4>Buy score breakdown (${s.buyScore}/100)</h4>${sc}</div>
@@ -481,8 +484,10 @@ $('#recmethod').innerHTML=`<h3>How recommendations are selected</h3><div class="
     <li>Price above 200 DMA<b>required</b></li><li>RS 3M positive vs Nifty<b>required</b></li>
   </ul></div>
   <div class="box"><h4>Buy score (100 pts)</h4><ul>
-    <li>Signal freshness<b>30</b></li><li>Low risk<b>25</b></li><li>Reward/risk ratio<b>20</b></li>
-    <li>Volume strength<b>15</b></li><li>Latest close above box top<b>10</b></li>
+    <li>Relative strength vs NIFTY<b>25</b></li><li>52-week high proximity<b>15</b></li>
+    <li>Breakout volume strength<b>15</b></li><li>Trend alignment (50/200 DMA)<b>15</b></li>
+    <li>Projected reward/risk<b>15</b></li><li>Breakout freshness<b>10</b></li>
+    <li>Risk efficiency<b>5</b></li>
   </ul></div>
 </div><p>These are rule-based candidates from delayed daily data, not recommendations to buy. Verify the current price, recompute risk at your actual entry, and apply your own position sizing before trading. "Close above box top" is only a 10-point confidence bonus — a stock below it can still be valid if it is consolidating into a new higher box and its stop is intact.</p>`;
 renderRec();
