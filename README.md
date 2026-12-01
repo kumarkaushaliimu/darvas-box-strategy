@@ -53,4 +53,23 @@ Confirm 3 sessions · volume 1.5× · buffer 0.4% · max box height 15% · max r
 ## Backtest roadmap (independent tests)
 A pure Darvas · B +volume · C +50/200 DMA · D +relative strength · E +ATR buffer · F +ghost-box trailing · G +controlled pyramiding. Compare net P&L, max drawdown, profit factor, win rate, expectancy, MFE/MAE, trade count and regime performance using survivorship-bias-free data and realistic costs/slippage/gaps.
 
+## v1.1 improvements (from strategy review — all opt-in, V1.0 is default)
+
+The detector (`lib/box-detector.js`) now computes these review-suggested metrics. They are **informational by default** — pass options to `detectBoxes()` to enforce them in a backtest:
+
+| Option | Default | Purpose |
+|---|---|---|
+| `minBreakoutMarginPct` | 0 | Require close ≥0.5–1% above box top (avoid weak breakouts) |
+| `minProjectedRR` | 0 | Require (target−entry)/(entry−stop) ≥1–2 (reject consumed moves) |
+| `slBufferMode:'atr'`, `atrBufferMult` | fixed 0.4% | ATR-based stop buffer (test 0.2/0.3/0.5 ATR) |
+| `minTradedValue` | 0 | Minimum daily traded value (liquidity filter) |
+| `maxDeclinePct` | null | Reject boxes with excessive decline top→bottom (distribution) |
+| `requireVolContraction` | false | Require ATR to contract as box develops |
+| `trailingModel:'atr'\|'ma'` | 'pure' | Compare ATR trailing / MA-assisted exits vs pure Darvas |
+| `maxRiskPct` | 12 | Tighten to 8–10 for initial experiments |
+
+Additional computed per stock: `boxQuality` (width %, box/ATR ratio, decline %, volatility contraction), `entryMetrics` (breakout margin, projected R:R, target, buffer mode), `atr14`, `missedBreakouts`. Edge cases handled: breakout before bottom confirmation → box invalidated (MISSED_BREAKOUT signal); new high during bottom confirmation → box resets; volume ratio uses previous 20 sessions (excludes breakout day).
+
+**Recommended validation sequence** (run experiments independently, out-of-sample): 1 baseline → 2 entry quality (margin+liquidity) → 3 box quality (vol contraction, width thresholds) → 4 stop-loss (fixed vs ATR buffers) → 5 exits (pure vs ATR vs MA) → 6 market regime. Track total return, win rate, profit factor, max drawdown, expectancy, MFE/MAE and R-multiple. See full review in `STRATEGY_REVIEW.md`.
+
 **Disclaimer:** Research and education only — not investment advice. Signals are derived from delayed daily data and are not guaranteed.

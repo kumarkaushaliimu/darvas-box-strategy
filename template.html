@@ -330,8 +330,14 @@ function detail(s){
       <div class="rline"><span>Box bottom (support)</span><b>₹${fmt(box.bottom,0)}</b></div>
       <div class="rline"><span>Box height</span><b>₹${fmt(box.height,0)} (${fmt(box.heightPct,1)}%)</b></div>
       <div class="rline"><span>Confirmed on</span><b>${s.boxDate||'—'}</b></div>
-      <div class="rline"><span>Total boxes found</span><b>${s.boxCount}</b></div>
+      <div class="rline"><span>Total boxes found</span><b>${s.boxCount}${s.missedBreakouts?' ('+s.missedBreakouts+' missed)':''}</b></div>
       <div class="rline"><span>Current price</span><b>₹${fmt(s.price,0)}</b></div>
+      <h4 style="margin-top:14px">Box quality (v1.1)</h4>
+      <div class="rline"><span>Box width % (top−bottom)/bottom</span><b>${fmt(s.boxQuality?.widthPct,1)}%</b></div>
+      <div class="rline"><span>Box / ATR(14) ratio</span><b>${fmt(s.boxQuality?.boxAtrRatio,2)}×</b></div>
+      <div class="rline"><span>Decline top → bottom</span><b>${fmt(s.boxQuality?.declinePct,1)}%</b></div>
+      <div class="rline"><span>Volatility contracting</span><b>${s.boxQuality?.volContracting==null?'—':(s.boxQuality.volContracting?'Yes':'No')}</b></div>
+      <div class="rline"><span>ATR(14)</span><b>₹${fmt(s.atr14,2)}</b></div>
     </div>
     <div class="dcol"><h4>Trade parameters</h4>
       <div class="rline"><span>Status</span><b>${s.status}</b></div>
@@ -341,6 +347,8 @@ function detail(s){
       <div class="rline"><span>Risk from current price</span><b>${fmt(s.riskPct,1)}%</b></div>
       <div class="rline"><span>Upside to target</span><b>${pct(s.upside,1)}</b></div>
       <div class="rline"><span>Volume ratio (breakout)</span><b class="${s.volRatio>=1.5?'pass':'fail'}">${s.volRatio!=null?s.volRatio.toFixed(2)+'× (min 1.5×)':'—'}</b></div>
+      <div class="rline"><span>Breakout margin above box top</span><b>${fmt(s.entryMetrics?.breakoutMarginPct,2)}%</b></div>
+      <div class="rline"><span>Projected reward/risk (measured move)</span><b class="${s.entryMetrics?.projectedRR>=1.5?'pass':(s.entryMetrics?.projectedRR!=null?'fail':'')}">${fmt(s.entryMetrics?.projectedRR,2)}</b></div>
       <div class="rline"><span>Latest close above box top</span><b class="${s.closeAbove===true?'pass':'fail'}">${s.closeAbove==null?'—':(s.closeAbove?'Yes ✓':'No')}</b></div>
       <div class="rline"><span>50 DMA slope (10 sessions)</span><b class="${s.dma50SlopeUp===true?'pass':(s.dma50SlopeUp===false?'fail':'')}">${s.dma50SlopePct==null?'—':pct(s.dma50SlopePct,1)+(s.dma50SlopeUp?' ↑':' ↓')}</b></div>
       <div class="rline"><span>Trailing stop raised</span><b>${s.lastSL?'₹'+fmt(s.lastSL.newSL,0):'No'}</b></div>
@@ -370,7 +378,9 @@ $('#method').innerHTML=`<h3>Darvas Box — system rules (from the reference guid
   <div class="box"><h4>2 · Entry</h4><ul><li>Daily close above confirmed box top</li><li>Volume ≥ 1.5× 20-day average</li><li>50 DMA slope positive</li><li>Prefer above 50 & 200 DMA, near 52W high</li></ul></div>
   <div class="box"><h4>3 · Stop &amp; risk</h4><ul><li>Initial SL = box bottom − 0.4% buffer</li><li>Max box height 15%, max risk 12%</li><li>Position size = 1% capital / risk per share</li></ul></div>
   <div class="box"><h4>4 · Trailing &amp; exit</h4><ul><li>Move stop only after a new HIGHER box confirms its bottom</li><li>Never lower the stop</li><li>Exit when stop is hit; no averaging down</li></ul></div>
-</div><p>These are the recommended starting parameters. Backtest pure Darvas, then +volume, +DMA, +RS, +ATR buffer, ghost-box and controlled pyramiding independently before using live capital.</p>`;
+  <div class="box"><h4>5 · v1.1 review metrics (opt-in)</h4><ul><li>Box width % = (top−bottom)/bottom</li><li>Box/ATR ratio, volatility contraction</li><li>Breakout margin % above box top</li><li>Projected R:R = (target−entry)/(entry−stop)</li><li>ATR-based stop buffer (vs fixed 0.4%)</li></ul></div>
+  <div class="box"><h4>6 · Edge-case rules</h4><ul><li>Breakout before bottom confirm → box invalidated (missed)</li><li>New high during bottom confirm → box resets</li><li>Volume uses previous 20 sessions (excludes breakout day)</li><li>Entry at actual close, not box top</li></ul></div>
+</div><p>V1.0 behaviour is the default. The v1.1 metrics are computed for every box and shown in detail panels — NOT enforced as filters, so you can backtest them independently (breakout margin, projected R:R, ATR buffer, box quality, trailing models: pure/ATR/MA) before adopting them.</p>`;
 
 /* ---------- Recommended Buys ---------- */
 const recStocks = stocks.filter(s => s.passHard).sort((a,b) => (b.buyScore||0)-(a.buyScore||0));
