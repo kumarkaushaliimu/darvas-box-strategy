@@ -4,7 +4,8 @@
  * Output: darvas.json
  */
 const fs = require('fs');
-const { detectBoxes } = require('./lib/box-detector');
+const { detectBoxes, atrSeries } = require('./lib/box-detector');
+const atrSeriesFromCandles = candles => atrSeries(candles, 14);
 
 const args = process.argv.slice(2);
 const LIMIT = parseInt((args.find(a => a.startsWith('--limit=')) || '').split('=')[1] || '0', 10);
@@ -134,7 +135,14 @@ function emaSeries(vals, p) {
     const dma50SlopeUp = dma50SlopePct != null ? dma50SlopePct > 0 : null;
     const ret3m = closes.length > 63 ? (price / closes[closes.length - 64] - 1) * 100 : null;
     const high52 = Math.max(...candles.slice(-252).map(x => x.high));
-    const det = detectBoxes(candles, { bufferPct: 0.4, volMult: 1.5, maxBoxHeightPct: 15 });
+    // V1.1 detector: V1.0 defaults (fixed 0.4% buffer, 1.5x volume, 15% box width).
+    // New metrics (ATR, breakout margin, projected R:R, box quality) are computed
+    // and exposed for optional filtering/backtesting — not enforced by default.
+    const det = detectBoxes(candles, {
+      bufferPct: 0.4, volMult: 1.5, maxBoxHeightPct: 15,
+      // Optional (off by default): slBufferMode:'atr', minBreakoutMarginPct:0.5,
+      // minProjectedRR:1.5, minTradedValue:1e7, maxDeclinePct:12, trailingModel:'atr'
+    });
 
     const lastBuy = [...det.signals].reverse().find(s => s.type === 'BUY');
     const lastSL = [...det.signals].filter(s => s.type === 'RAISE_SL').at(-1);
@@ -195,6 +203,23 @@ function emaSeries(vals, p) {
       target,
       riskPct, upside, buyAgeDays, volRatio, closeAboveTop,
       hard, passHard, buyScore,
+      // v1.1 review metrics (informational / optional filters)
+      atr14: (() => { const a = atrSeriesFromCandles(candles); return a.length ? a[a.length - 1] : null; })(),
+      boxQuality: box ? {
+        widthPct: box.widthPct ?? null,
+        boxAtrRatio: box.boxAtrRatio ?? null,
+        declinePct: box.declinePct ?? null,
+        volContracting: box.volContracting ?? null,
+      } : null,
+      entryMetrics: lastBuy ? {
+        breakoutMarginPct: lastBuy.breakoutMarginPct ?? null,
+        projectedRR: lastBuy.projectedRR ?? null,
+        target: lastBuy.target ?? null,
+        bufferMode: lastBuy.bufferMode ?? null,
+        volumeRatio: lastBuy.volumeRatio ?? null,
+      } : null,
+      missedBreakouts: det.signals.filter(s => s.type === 'MISSED_BREAKOUT').length,
+      detectorConfig: det.metrics?.config || null,
       signals: det.signals.slice(-12),
     });
     done++;
