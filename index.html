@@ -287,7 +287,13 @@ function render(){
   out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'||k==='status'){return (av||'').localeCompare(bv||'')*dir;}if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
   $('#count').textContent=out.length+' of '+stocks.length+' stocks';
   $('#tbody').innerHTML=out.length?out.map((s,i)=>{
-    const st=s.status==='ACTIVE'?'<span class="tag g">ACTIVE</span>':(s.status==='BOX READY'?'<span class="tag a">BOX READY</span>':'<span class="tag">FORMING</span>'));
+    const st=s.status==='ACTIVE'
+       ? '<span class="tag g">ACTIVE</span>'
+       : (s.status==='BOX READY'
+           ? '<span class="tag a">BOX READY</span>'
+           : (s.status==='FORMING'
+               ? '<span class="tag">FORMING</span>'
+               : '<span class="tag">NO ACTIVE BOX</span>'));
     return `<tr data-i="${i}">
       <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
       <td class="l"><div class="sect" title="${s.sector}">${s.sector}</div></td>
