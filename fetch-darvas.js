@@ -144,11 +144,15 @@ function emaSeries(vals, p) {
       // minProjectedRR:1.5, minTradedValue:1e7, maxDeclinePct:12, trailingModel:'atr'
     });
 
-    const lastBuy = [...det.signals].reverse().find(s => s.type === 'BUY');
-    const lastSL = [...det.signals].filter(s => s.type === 'RAISE_SL').at(-1);
-    const lastExit = [...det.signals].reverse().find(s => s.type === 'EXIT');
-    const buys = det.signals.filter(s => s.type === 'BUY');
-    const activePosition = buys.length > (lastExit ? det.signals.filter(s => s.type === 'EXIT').length : 0);
+    // Scope SL / EXIT to the CURRENT trade only. Taking the latest RAISE_SL across
+    // the whole history reused a stale stop from an already-exited trade.
+    const buyIdx = det.signals.findLastIndex(s => s.type === 'BUY');
+    const lastBuy = buyIdx >= 0 ? det.signals[buyIdx] : null;
+    const tradeSignals = buyIdx >= 0 ? det.signals.slice(buyIdx + 1) : [];
+    const lastSL = tradeSignals.filter(s => s.type === 'RAISE_SL').at(-1) || null;
+    const lastExit = tradeSignals.find(s => s.type === 'EXIT') || null;
+    const activePosition = !!lastBuy && !lastExit;
+    const failedBreakout = !!lastExit && String(lastExit.reason || '').startsWith('Failed breakout');
 
     // Filters
     const above200 = e200 != null && price > e200;
@@ -159,9 +163,13 @@ function emaSeries(vals, p) {
     const box = det.boxes.at(-1) || null;
 
     // ---- Recommended-buy evaluation (hard filters + score) ----
-    const isActive = lastBuy && (!lastExit || lastBuy.date > lastExit.date);
+    const isActive = activePosition;
     const currentSL = lastSL ? lastSL.newSL : (lastBuy ? lastBuy.initialSL : null);
-    const target = box ? box.top + (box.height || 0) : null;
+    // For an open trade the measured move belongs to the box we bought, not to a
+    // later box that may have formed after a previous trade was closed.
+    const target = isActive && lastBuy?.target != null
+      ? lastBuy.target
+      : (box ? box.top + (box.height || 0) : null);
     const riskPct = (currentSL != null && price) ? (price - currentSL) / price * 100 : null;
     const upside = (target != null && price) ? (target / price - 1) * 100 : null;
     const buyAgeDays = lastBuy ? Math.floor((Date.now() - new Date(lastBuy.date).getTime()) / 86400000) : null;
@@ -203,7 +211,7 @@ function emaSeries(vals, p) {
       boxCount: det.boxes.length,
       activeBox: box,
       lastBuy, lastSL, lastExit,
-      activePosition,
+      activePosition, failedBreakout,
       currentSL,
       target,
       riskPct, upside, buyAgeDays, volRatio, closeAboveTop,
@@ -244,6 +252,6 @@ function emaSeries(vals, p) {
     stocks: outList,
   };
   fs.writeFileSync('darvas.json', JSON.stringify(out));
-  const breakouts = outList.filter(s => s.lastBuy && (!s.lastExit || s.lastBuy.date > s.lastExit.date)).length;
+  const breakouts = outList.filter(s => s.activePosition).length;
   console.log('Wrote darvas.json:', outList.length, 'stocks |', breakouts, 'with active breakout signals');
 })().catch(e => { console.error('FATAL', e); process.exit(1); });

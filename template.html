@@ -233,13 +233,13 @@ const DATA = __DATA_JSON__;
 const stocks = DATA.stocks.map(s => {
   const box = s.activeBox || {};
   const lastSig = s.signals?.at(-1);
-  const active = s.lastBuy && (!s.lastExit || s.lastBuy.date > s.lastExit.date);
+  const active = s.activePosition ?? !!(s.lastBuy && (!s.lastExit || s.lastBuy.date > s.lastExit.date));
   const sl = s.currentSL;
   const target = s.target;
   return { ...s,
     boxTop: box.top ?? null, boxBottom: box.bottom ?? null, heightPct: box.heightPct ?? null,
     boxDate: box.confirmDate ?? null,
-    status: active ? 'ACTIVE' : (box.bottom != null ? 'BOX READY' : 'FORMING'),
+    status: active ? 'ACTIVE' : (s.failedBreakout ? 'FAILED' : (box.bottom != null ? 'BOX READY' : 'FORMING')),
     riskPct: (sl != null && s.price) ? (s.price - sl) / s.price * 100 : null,
     upside: (target != null && s.price) ? (target / s.price - 1) * 100 : null,
     volRatio: s.lastBuy?.volumeRatio ?? null,
@@ -287,7 +287,7 @@ function render(){
   out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'||k==='status'){return (av||'').localeCompare(bv||'')*dir;}if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
   $('#count').textContent=out.length+' of '+stocks.length+' stocks';
   $('#tbody').innerHTML=out.length?out.map((s,i)=>{
-    const st=s.status==='ACTIVE'?'<span class="tag g">ACTIVE</span>':(s.status==='BOX READY'?'<span class="tag a">BOX READY</span>':'<span class="tag">FORMING</span>');
+    const st=s.status==='ACTIVE'?'<span class="tag g">ACTIVE</span>':(s.status==='FAILED'?'<span class="tag r">FAILED</span>':(s.status==='BOX READY'?'<span class="tag a">BOX READY</span>':'<span class="tag">FORMING</span>'));
     return `<tr data-i="${i}">
       <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
       <td class="l"><div class="sect" title="${s.sector}">${s.sector}</div></td>
@@ -341,8 +341,9 @@ function detail(s){
     </div>
     <div class="dcol"><h4>Trade parameters</h4>
       <div class="rline"><span>Status</span><b>${s.status}</b></div>
+      ${s.failedBreakout ? `<div class="rline"><span>Breakout invalidated at</span><b class="fail">₹${fmt(s.lastExit?.price,0)} (below ₹${fmt(s.lastExit?.breakoutTop,0)})</b></div>` : ''}
       <div class="rline"><span>Entry (last BUY)</span><b>₹${fmt(s.lastBuy?.price,0)}</b></div>
-      <div class="rline"><span>Current stop</span><b>₹${fmt(s.currentSL,0)}</b></div>
+      <div class="rline"><span>Current stop</span><b>${s.active ? '₹'+fmt(s.currentSL,0) : '—'}</b></div>
       <div class="rline"><span>Target (box top + height)</span><b>₹${fmt(s.target,0)}</b></div>
       <div class="rline"><span>Risk from current price</span><b>${fmt(s.riskPct,1)}%</b></div>
       <div class="rline"><span>Upside to target</span><b>${pct(s.upside,1)}</b></div>
