@@ -214,7 +214,7 @@
           <th data-key="upside">Upside</th>
           <th data-key="rr">R:R</th>
           <th data-key="volRatio">Vol Ratio</th>
-          <th data-key="slopePct">50 DMA Slope</th>
+          <th data-key="dma50SlopePct">50 DMA Slope</th>
           <th data-key="closeAbove">Close&gt;Top</th>
           <th data-key="currentSL">Stop</th>
           <th data-key="target">Target</th>
@@ -231,7 +231,7 @@
 <script>
 const DATA = __DATA_JSON__;
 const stocks = DATA.stocks.map(s => {
-  const box = s.activeBox || {};
+  const box = s.activeBox || s.formingBox || {};
   const lastSig = s.signals?.at(-1);
   const active = s.activePosition;
   const sl = s.currentSL;
@@ -239,7 +239,7 @@ const stocks = DATA.stocks.map(s => {
   return { ...s,
     boxTop: box.top ?? null, boxBottom: box.bottom ?? null, heightPct: box.heightPct ?? null,
     boxDate: box.confirmDate ?? null,
-    status: active ? 'ACTIVE' : (box.bottom != null ? 'BOX READY' : 'FORMING'),
+    status: active ? 'ACTIVE' : (s.boxStatus === 'CONFIRMED' ? 'BOX READY' : (s.boxStatus === 'FORMING' ? 'FORMING' : 'NO ACTIVE BOX')),
     riskPct: (sl != null && s.price) ? (s.price - sl) / s.price * 100 : null,
     upside: (target != null && s.price) ? (target / s.price - 1) * 100 : null,
     volRatio: s.lastBuy?.volumeRatio ?? null,
@@ -287,7 +287,13 @@ function render(){
   out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'||k==='status'){return (av||'').localeCompare(bv||'')*dir;}if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
   $('#count').textContent=out.length+' of '+stocks.length+' stocks';
   $('#tbody').innerHTML=out.length?out.map((s,i)=>{
-    const st=s.status==='ACTIVE'?'<span class="tag g">ACTIVE</span>':(s.status==='BOX READY'?'<span class="tag a">BOX READY</span>':'<span class="tag">FORMING</span>'));
+    const st=s.status==='ACTIVE'
+       ? '<span class="tag g">ACTIVE</span>'
+       : (s.status==='BOX READY'
+           ? '<span class="tag a">BOX READY</span>'
+           : (s.status==='FORMING'
+               ? '<span class="tag">FORMING</span>'
+               : '<span class="tag">NO ACTIVE BOX</span>'));
     return `<tr data-i="${i}">
       <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
       <td class="l"><div class="sect" title="${s.sector}">${s.sector}</div></td>
@@ -323,7 +329,7 @@ function detail(s){
     const col=x.type==='BUY'?'var(--green)':x.type==='EXIT'?'var(--red)':'var(--amber)';
     return `<div class="rline"><span>${x.date} · <b style="color:${col}">${x.type}</b></span><span>₹${fmt(val,0)}${x.protectedProfit!=null?' (protected +'+fmt(x.protectedProfit,0)+')':''}</span></div>`;
   }).join('')||'<div class="rline">No signals yet</div>';
-  const box=s.activeBox||{};
+  const box=s.activeBox||s.formingBox||{};
   return `<div class="dinner">
     <div class="dcol"><h4>Active box</h4>
       <div class="rline"><span>Box top (breakout)</span><b>₹${fmt(box.top,0)}</b></div>
