@@ -390,12 +390,17 @@ $('#method').innerHTML=`<h3>Darvas Box — system rules (from the reference guid
 </div><p>V1.0 behaviour is the default. The v1.1 metrics are computed for every box and shown in detail panels — NOT enforced as filters, so you can backtest them independently (breakout margin, projected R:R, ATR buffer, box quality, trailing models: pure/ATR/MA) before adopting them.</p>`;
 
 /* ---------- Fresh Entry Screen ---------- */
-// A candidate is fresh only when the BUY signal was generated on the latest scan date.
-// This deliberately excludes historical open positions, even if they remain profitable.
+// Include active BUY signals from the rolling 14-calendar-day window.
+// All trade-quality checks are recalculated using the latest completed-session close.
 const scanDate = String(DATA.generatedAt || '').slice(0, 10);
+const scanDayMs = Date.parse(scanDate + 'T00:00:00Z');
+const FRESH_WINDOW_DAYS = 14;
 const freshCandidates = stocks.map(s => {
   const buy = s.lastBuy;
   const signalDate = String(buy?.date || '').slice(0, 10);
+  const signalDayMs = Date.parse(signalDate + 'T00:00:00Z');
+  const signalAgeDays = Number.isFinite(scanDayMs) && Number.isFinite(signalDayMs)
+    ? Math.floor((scanDayMs - signalDayMs) / 86400000) : null;
   const entry = s.price; // latest completed-session close; the signal is only actionable after close
   const stop = s.currentSL ?? buy?.initialSL ?? null;
   const target = buy?.target ?? null; // measured move fixed from the breakout box
@@ -409,7 +414,7 @@ const freshCandidates = stocks.map(s => {
   const entryRR = (riskPerShare > 0 && rewardPerShare > 0)
     ? rewardPerShare / riskPerShare : null;
   const hard = {
-    newSignal: signalDate === scanDate,
+    newSignal: signalAgeDays != null && signalAgeDays >= 0 && signalAgeDays <= FRESH_WINDOW_DAYS,
     positionOpen: !!s.activePosition,
     breakoutHolding: boxTop != null && entry != null && entry > boxTop,
     stopValid: stop != null && entry != null && stop > 0 && stop < entry,
@@ -428,11 +433,11 @@ const freshCandidates = stocks.map(s => {
     volumeStrength: cap(5 + (((buy?.volumeRatio ?? 1.5) - 1.5) * 5), 15),
     trendAlignment: (s.above200 ? 5 : 0) + (s.dma50above200 ? 5 : 0) + (s.dma50SlopeUp ? 5 : 0),
     projectedRR: cap((entryRR || 0) * 5, 15),
-    freshness: hard.newSignal ? 10 : 0,
+    freshness: signalAgeDays == null ? 0 : (signalAgeDays <= 3 ? 10 : signalAgeDays <= 7 ? 8 : 6),
     riskEfficiency: entryRiskPct == null ? 0 : cap(5 - entryRiskPct * (5 / 12), 5),
   };
   const buyScore = Math.round(Object.values(scoreParts).reduce((a,b)=>a+b,0));
-  return {...s, signalDate, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
+  return {...s, signalDate, signalAgeDays, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
     entryRewardPct, entryRR, breakoutTop:boxTop, closeAbove:hard.breakoutHolding, entryHard:hard, entryScore:buyScore, entryScoreParts:scoreParts};
 }).filter(s => Object.values(s.entryHard).every(Boolean))
   .sort((a,b) => b.entryScore-a.entryScore);
@@ -448,7 +453,7 @@ $$('.tab').forEach(b => b.addEventListener('click', () => {
 }));
 
 const ENTRY_LABELS = {
-  newSignal:'BUY signal today', positionOpen:'No prior exit / position open',
+  newSignal:'BUY signal within last 14 calendar days', positionOpen:'No prior exit / position open',
   breakoutHolding:'Latest close above breakout top', stopValid:'Stop below entry',
   riskOk:'Entry risk ≤12%', rewardOk:'Reward/risk ≥1.5×',
   volumeOk:'Breakout volume ≥1.5×', slopeOk:'50 DMA rising',
@@ -476,13 +481,13 @@ function renderRec(){
   else if(rstate.filter==='above')out=out.filter(s=>s.price>s.breakoutTop);
   const k=rstate.key,dir=rstate.dir;
   out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'||k==='signalDate')return (av||'').localeCompare(bv||'')*dir;if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
-  $('#reccount').textContent=out.length+' of '+freshCandidates.length+' fresh entries';
+  $('#reccount').textContent=out.length+' of '+freshCandidates.length+' qualifying entries (14-day window)';
   $('#recbody').innerHTML=out.length?out.map((s,i)=>`<tr data-i="${i}">
     <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
     <td class="l"><div class="sect" title="${s.sector}">${s.sector}</div></td>
     <td><b style="color:${s.entryScore>=80?'var(--green)':(s.entryScore>=60?'var(--amber)':'var(--muted)')};font-size:14px">${s.entryScore}</b></td>
     <td>${fmt(s.entryPrice,2)}</td>
-    <td>${s.lastBuy.date}</td>
+    <td>${s.lastBuy.date} <span class="muted">(${s.signalAgeDays}d ago)</span></td>
     <td class="${s.entryRiskPct<=12?'pass':'fail'}">${fmt(s.entryRiskPct,1)}%</td>
     <td class="pass">${pct(s.entryRewardPct,1)}</td>
     <td>${fmt(s.entryRR,2)}×</td>
@@ -491,7 +496,7 @@ function renderRec(){
     <td class="pass">Yes</td>
     <td>${fmt(s.entryStop,2)}</td>
     <td>${fmt(s.entryTarget,2)}</td>
-  </tr>`).join(''):'<tr><td colspan="13" class="empty">No fresh entry signals pass every rule for '+scanDate+'. Historical open positions are intentionally excluded.</td></tr>';
+  </tr>`).join(''):'<tr><td colspan="13" class="empty">No BUY signals from the last '+FRESH_WINDOW_DAYS+' calendar days pass every entry rule as of '+scanDate+'.</td></tr>';
   $$('#recbody tr[data-i]').forEach(tr=>tr.addEventListener('click',()=>{
     const nx=tr.nextElementSibling;if(nx&&nx.classList.contains('detail')){nx.remove();tr.classList.remove('open');return;}
     $$('#recbody .detail').forEach(x=>x.remove());$$('#recbody tr[data-i]').forEach(x=>x.classList.remove('open'));
@@ -505,7 +510,7 @@ function renderRec(){
       ['Reward/risk at latest close',sp.projectedRR,15],['Fresh signal',sp.freshness,10],['Risk efficiency',sp.riskEfficiency,5],
     ].map(([n,v,m])=>'<div class="rline"><span>'+n+'</span><b>'+Number(v||0).toFixed(0)+' / '+m+'</b></div>').join('');
     d.innerHTML='<td colspan="13"><div class="dinner"><div class="dcol"><h4>Entry rule checks</h4>'+why+'</div><div class="dcol"><h4>Fresh-entry score ('+s.entryScore+'/100)</h4>'+sc+'</div><div class="dcol"><h4>Proposed trade reference</h4>'+
-      '<div class="rline"><span>Signal date</span><b>'+s.lastBuy.date+'</b></div>'+
+      '<div class="rline"><span>Signal date / age</span><b>'+s.lastBuy.date+' / '+s.signalAgeDays+' calendar days ago</b></div>'+ 
       '<div class="rline"><span>Latest close / reference entry</span><b>₹'+fmt(s.entryPrice,2)+'</b></div>'+
       '<div class="rline"><span>Breakout box top</span><b>₹'+fmt(s.breakoutTop,2)+'</b></div>'+
       '<div class="rline"><span>Initial / latest stop</span><b>₹'+fmt(s.entryStop,2)+'</b></div>'+
@@ -518,20 +523,20 @@ function renderRec(){
   }));
 }
 $('#recexport').addEventListener('click',()=>{
-  const cols=['name','symbol','sector','entryScore','entryPrice','lastBuy.date','entryRiskPct','entryRewardPct','entryRR','lastBuy.volumeRatio','dma50SlopePct','breakoutTop','entryStop','entryTarget'];
+  const cols=['name','symbol','sector','entryScore','entryPrice','lastBuy.date','signalAgeDays','entryRiskPct','entryRewardPct','entryRR','lastBuy.volumeRatio','dma50SlopePct','breakoutTop','entryStop','entryTarget'];
   const rows=[cols.join(',')];
-  for(const s of freshCandidates){const vals=[s.name,s.symbol,s.sector,s.entryScore,s.entryPrice,s.lastBuy.date,s.entryRiskPct,s.entryRewardPct,s.entryRR,s.lastBuy.volumeRatio,s.dma50SlopePct,s.breakoutTop,s.entryStop,s.entryTarget];rows.push(vals.map(v=>{if(v==null)return'';if(typeof v==='string')return '"'+v.replace(/"/g,'""')+'"';return v;}).join(','));}
+  for(const s of freshCandidates){const vals=[s.name,s.symbol,s.sector,s.entryScore,s.entryPrice,s.lastBuy.date,s.signalAgeDays,s.entryRiskPct,s.entryRewardPct,s.entryRR,s.lastBuy.volumeRatio,s.dma50SlopePct,s.breakoutTop,s.entryStop,s.entryTarget];rows.push(vals.map(v=>{if(v==null)return'';if(typeof v==='string')return '"'+v.replace(/"/g,'""')+'"';return v;}).join(','));}
   const b=new Blob([rows.join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='darvas_fresh_entries_'+scanDate+'.csv';a.click();
 });
 $('#recmethod').innerHTML='<h3>Fresh-entry rules — all conditions must pass</h3><div class="grid"><div class="box"><h4>Entry eligibility</h4><ul>'+
-  '<li>BUY signal date equals latest scan date<b>required</b></li><li>Position remains open; no EXIT<b>required</b></li>'+
+  '<li>BUY signal generated within the last 14 calendar days<b>required</b></li><li>Position remains open; no EXIT<b>required</b></li>'+ 
   '<li>Latest close remains above breakout box top<b>required</b><li>Stop is below reference entry<b>required</b></li>'+
   '<li>Risk at latest close ≤12%<b>required</b></li><li>Measured-move reward/risk ≥1.5×<b>required</b></li>'+
   '<li>Breakout volume ≥1.5× prior 20-day average<b>required</b></li><li>50 DMA rising; price above 200 DMA; RS positive<b>required</b></li>'+
   '</ul></div><div class="box"><h4>Ranking (100 points)</h4><ul><li>Relative strength vs NIFTY<b>25</b></li>'+
   '<li>52-week high proximity<b>15</b></li><li>Breakout volume strength<b>15</b></li><li>Trend alignment<b>15</b></li>'+
   '<li>Reward/risk at latest close<b>15</b></li><li>Fresh signal<b>10</b></li><li>Risk efficiency<b>5</b></li></ul></div></div>'+
-  '<p>Only BUY signals dated '+scanDate+' are eligible. Existing open trades and older breakouts are excluded. Entry and stop are reference levels from delayed daily data; evaluate the next session opening price and recompute risk before placing an order. This screen does not send orders.</p>';
+  '<p>BUY signals from the latest 14 calendar days (including the scan date) are eligible. Signal age is shown and contributes to ranking: 0–3 days = 10 points, 4–7 days = 8 points, 8–14 days = 6 points. Signals older than 14 days and positions with a subsequent EXIT are excluded. Entry, stop, risk and reward/risk are recalculated using the latest completed-session close. Evaluate the next session opening price and recompute risk before placing an order. This screen does not send orders.</p>';
 renderRec();
 render();
 </script>
