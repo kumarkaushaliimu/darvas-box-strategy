@@ -120,7 +120,7 @@ function emaSeries(vals, p) {
       if (q.close?.[i] != null && q.high?.[i] != null && q.low?.[i] != null) {
         candles.push({
           date: new Date(ts[i] * 1000).toISOString().slice(0, 10),
-          high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume?.[i] || 0,
+          open: q.open?.[i] ?? null, high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume?.[i] || 0,
         });
       }
     }
@@ -159,11 +159,19 @@ function emaSeries(vals, p) {
     const rs3m = ret3m != null && idx3m != null ? ret3m - idx3m : null;
     const nearHigh = high52 ? (price / high52 - 1) * 100 : null;
 
-    const box = det.boxes.at(-1) || null;
+    // Use the detector's current state, not the last historical confirmed box.
+    // Otherwise an invalidated or still-forming newer box can display stale levels.
+    const boxStatus = det.activeBox?.status === 'CONFIRMED'
+      ? 'CONFIRMED'
+      : (det.activeBox?.status === 'FORMING' ? 'FORMING' : 'NONE');
+    const box = boxStatus === 'CONFIRMED' ? det.activeBox : null;
+    const formingBox = boxStatus === 'FORMING' ? det.activeBox : null;
 
     // ---- Recommended-buy evaluation (hard filters + score) ----
     const isActive = activePosition;
-    const currentSL = lastSL ? lastSL.newSL : (lastBuy ? lastBuy.initialSL : null);
+    const currentSL = activePosition
+      ? (lastSL ? lastSL.newSL : lastBuy.initialSL)
+      : null;
     // Measured move of the CURRENT confirmed box. For an open trade this must
     // ratchet up with each new higher box (and with the trailing stop) — using
     // the entry box's target leaves a stale number below the current stop.
@@ -209,6 +217,8 @@ function emaSeries(vals, p) {
       above200, dma50above200, dma50SlopePct, dma50SlopeUp,
       boxCount: det.boxes.length,
       activeBox: box,
+      formingBox,
+      boxStatus,
       lastBuy, lastSL, lastExit,
       activePosition,
       currentSL,
