@@ -26,12 +26,9 @@ Compute risk from **actual entry price**.
 ## 5. Target — correct concept, don't use as exit
 Measured move `Target = Top + (Top−Bottom)`. Do NOT sell at target. BUT screen on `ProjectedRR = (Target−Entry)/(Entry−Stop)` — test min 1.0 / 1.5 / 2.0. The guide's example: entry 504, stop 472, target 526 → reward 22, risk 32 → **R:R 0.69** (unattractive despite positive target).
 
-## 6. Moving boxes / trailing stop — most important to improve
+## 6. Moving boxes / trailing stop — primary exit is the trailing SL
 New box raises stop only if: fully confirmed, bottom > current SL, existing stop not breached, info available at that time. Never lower.
-If no new box forms during a fast rally → give-back risk. Test three exit models **independently**:
-- A. Pure Darvas (baseline) — exit only on box stop
-- B. Darvas + ATR — higher of box stop and ATR trailing stop
-- C. Darvas + MA — exit on close below chosen MA, provided MA above existing stop
+If no new box forms during a fast rally → give-back risk. The **only** exit rule (aside from stop-hit) is that a close back below the entry box top invalidates the breakout premise — but the core V1.2 strategy keeps the trailing SL as the sole exit mechanism, avoiding conflicting exit signals.
 
 ## 7. Missing edge-case rules
 Gap above box top → enter at executable price. Gap below stop → exit at market with slippage. Breakout before bottom confirmation → define invalidation. New high during bottom confirm → reset state. Intraday touch vs close-based stop → define. Two close boxes → only accept higher-box criteria. Extended breakout → avoid if R:R inadequate.
@@ -41,22 +38,15 @@ It's a **mechanical Darvas-inspired** strategy. 3-session confirmation, 0.4% buf
 
 ## 9. Recommended final config (test, don't hard-code)
 Retain: 3/3 confirmation, 15% max width, close above top, 1.5× prev-20 volume, confirmed higher box trailing, never lower stop.
-High-priority tests: volatility contraction, 0.5%/1% breakout margin, min traded value, fixed vs ATR buffer, 8–10% max risk, projected R:R screen.
+High-priority tests: volatility contraction, 0.5%/1% breakout margin, min traded value, fixed vs ATR buffer, 8–10% max risk.
 Later: ghost-box stop, controlled pyramiding.
 
 ## 10. Validation sequence
-1 Baseline (real costs/slippage) → 2 Entry quality → 3 Box quality → 4 Stop-loss → 5 Exit optimization → 6 Market regime.
+1 Baseline (real costs/slippage) → 2 Entry quality → 3 Box quality → 4 Stop-loss → 5 Market regime.
 Track: total return, win rate, avg profit/loss, profit factor, max drawdown, expectancy, holding period, MFE, MAE, R-multiple. Chronological out-of-sample, include delisted stocks, no parameter optimization on the reporting period.
 Don't maximize profit alone — 20% return / 10% drawdown beats 25% / 25% drawdown.
 
-## Implementation status (v1.1)
-All high-priority metrics computed and exposed as opt-in options in `lib/box-detector.js`; V1.0 behaviour preserved as default. Edge-case state transitions implemented. Dashboard detail panels show box quality + entry metrics. Six experiments documented in README.
+## Implementation status (v1.2 — simplified exits)
+Trailing SL is the primary and sole exit mechanism (default `trailingModel:'pure'`). The detector no longer emits MA-assisted exits or failed-breakout closes; those are opt-out features only. Edge-case state transitions (breakout before bottom confirmation, new high during bottom confirm) remain implemented. Dashboard reflects clean ACTIVE/BOX READY/FORMING statuses only.
 
-## v1.1.1 correction (2026-12-09) — failed breakout
-Point 7 ("intraday touch vs close-based stop") exposed a real bug: the engine exited **only** on a stop hit, so a stock that broke out and then closed back below its box top stayed `ACTIVE` with a stale stop and a live target. ACME Solar is the example: BUY ₹434 vs box top ₹428, later close ₹403 (above the ₹389.9 stop) — the breakout had failed but the dashboard still showed ACTIVE / target ₹464 / stop ₹398 (a leftover from the previous, already-exited trade).
-
-Fix (default ON, opt-out flag `exitOnFailedBreakout` for old-behaviour backtests):
-- After a BUY, a daily **close below the entry box top** emits `EXIT` at the close with reason `Failed breakout (close below box top)` and `breakoutTop`. Close-based, so an intraday wick does not shake out a valid trade; stop hits retain priority if both occur the same day.
-- `RAISE_SL` / `EXIT` are scoped to signals after the latest BUY, so a stop from an exited trade cannot leak into the next one.
-- Dashboard: `FAILED` status tag, invalidation price/level shown, stop blanked when no position is open.
-- `test.js` now asserts both the worked example and the ACME-style failed breakout (and the opt-out). Run `npm test`.
+Six experiments documented in README.

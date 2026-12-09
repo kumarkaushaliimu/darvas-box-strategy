@@ -152,7 +152,6 @@ function emaSeries(vals, p) {
     const lastSL = tradeSignals.filter(s => s.type === 'RAISE_SL').at(-1) || null;
     const lastExit = tradeSignals.find(s => s.type === 'EXIT') || null;
     const activePosition = !!lastBuy && !lastExit;
-    const failedBreakout = !!lastExit && String(lastExit.reason || '').startsWith('Failed breakout');
 
     // Filters
     const above200 = e200 != null && price > e200;
@@ -211,9 +210,9 @@ function emaSeries(vals, p) {
       boxCount: det.boxes.length,
       activeBox: box,
       lastBuy, lastSL, lastExit,
-      activePosition, failedBreakout,
+      activePosition,
       currentSL,
-      target, entryTarget,
+      target,
       riskPct, upside, buyAgeDays, volRatio, closeAboveTop,
       hard, passHard, buyScore, scoreParts,
       // v1.1 review metrics (informational / optional filters)
