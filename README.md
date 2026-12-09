@@ -13,7 +13,7 @@ After deployment: `https://kumarkaushaliimu.github.io/darvas-box-strategy/`
 3. **Entry:** daily close above the confirmed box top **and** volume ≥ 1.5× the 20-day average. Prefer above 50 & 200 DMA and near 52-week highs.
 4. **Initial stop:** box bottom − 0.4% buffer. Skip if box height > 15% or risk > 12%.
 5. **Trailing stop:** only after a new **higher** box confirms its bottom. Never lower the stop.
-6. **Exit:** when the stop is hit, **or when the daily close falls back below the entry box top (failed breakout)** — the breakout premise is invalid even if the lower box-bottom stop was never touched. No averaging down, no widening stops. `exitOnFailedBreakout:false` restores the old behaviour for backtest comparison only.
+6. **Exit:** when the stop is hit — the trailing stop raises with each new higher confirmed box and never lowers. The sole exit mechanism is the stop; no close-based invalidation is applied in the core strategy.
 7. **Position sizing:** Quantity = (capital × risk%) / (entry − stop). Default 1% of capital.
 
 ## Files
@@ -53,27 +53,9 @@ Confirm 3 sessions · volume 1.5× · buffer 0.4% · max box height 15% · max r
 ## Backtest roadmap (independent tests)
 A pure Darvas · B +volume · C +50/200 DMA · D +relative strength · E +ATR buffer · F +ghost-box trailing · G +controlled pyramiding. Compare net P&L, max drawdown, profit factor, win rate, expectancy, MFE/MAE, trade count and regime performance using survivorship-bias-free data and realistic costs/slippage/gaps.
 
-## v1.1 improvements (from strategy review — all opt-in, V1.0 is default)
+## v1.2 — simplified exits (2026-12)
+The core strategy now retains only the trailing stop as the exit mechanism (`trailingModel:'pure'`). The detector no longer emits MA-assisted exits or failed-breakout closes; those are available as opt-out features only. The recommended experiment sequence focuses on stop behavior and position sizing.
 
-The detector (`lib/box-detector.js`) now computes these review-suggested metrics. They are **informational by default** — pass options to `detectBoxes()` to enforce them in a backtest:
-
-| Option | Default | Purpose |
-|---|---|---|
-| `minBreakoutMarginPct` | 0 | Require close ≥0.5–1% above box top (avoid weak breakouts) |
-| `minProjectedRR` | 0 | Require (target−entry)/(entry−stop) ≥1–2 (reject consumed moves) |
-| `slBufferMode:'atr'`, `atrBufferMult` | fixed 0.4% | ATR-based stop buffer (test 0.2/0.3/0.5 ATR) |
-| `minTradedValue` | 0 | Minimum daily traded value (liquidity filter) |
-| `maxDeclinePct` | null | Reject boxes with excessive decline top→bottom (distribution) |
-| `requireVolContraction` | false | Require ATR to contract as box develops |
-| `trailingModel:'atr'\|'ma'` | 'pure' | Compare ATR trailing / MA-assisted exits vs pure Darvas |
-| `maxRiskPct` | 12 | Tighten to 8–10 for initial experiments |
-
-Additional computed per stock: `boxQuality` (width %, box/ATR ratio, decline %, volatility contraction), `entryMetrics` (breakout margin, projected R:R, target, buffer mode), `atr14`, `missedBreakouts`. Edge cases handled: breakout before bottom confirmation → box invalidated (MISSED_BREAKOUT signal); new high during bottom confirmation → box resets; volume ratio uses previous 20 sessions (excludes breakout day).
-
-**Recommended validation sequence** (run experiments independently, out-of-sample): 1 baseline → 2 entry quality (margin+liquidity) → 3 box quality (vol contraction, width thresholds) → 4 stop-loss (fixed vs ATR buffers) → 5 exits (pure vs ATR vs MA) → 6 market regime. Track total return, win rate, profit factor, max drawdown, expectancy, MFE/MAE and R-multiple. See full review in `STRATEGY_REVIEW.md`.
-
-## v1.1.1 fixes (2026-12-09)
-- **Failed breakout now closes the trade.** After a BUY, a daily **close below the entry box top** emits `EXIT` with reason `Failed breakout (close below box top)`, even when the box-bottom stop was untouched. Previously a stock could show `ACTIVE` with a target far above it after the breakout had already failed (e.g. buy ₹434 above a ₹428 box top, then close ₹403). Opt out with `exitOnFailedBreakout:false` only when reproducing the old V1.0 behaviour.
-- **Stop scoped to the current trade.** A `RAISE_SL` from an already-exited trade is no longer carried into the next BUY; `currentSL` starts from the new trade's `initialSL`. The dashboard shows a red `FAILED` tag, the invalidation close/level, and hides the stop once the position is closed.
+**Recommended validation sequence** (run experiments independently, out-of-sample): 1 baseline → 2 entry quality (margin+liquidity) → 3 box quality (vol contraction, width thresholds) → 4 stop-loss (fixed vs ATR buffers) → 5 market regime. Track total return, win rate, profit factor, max drawdown, expectancy, MFE/MAE and R-multiple. See full review in `STRATEGY_REVIEW.md`.
 
 **Disclaimer:** Research and education only — not investment advice. Signals are derived from delayed daily data and are not guaranteed.
