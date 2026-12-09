@@ -344,7 +344,8 @@ function detail(s){
       ${s.failedBreakout ? `<div class="rline"><span>Breakout invalidated at</span><b class="fail">₹${fmt(s.lastExit?.price,0)} (below ₹${fmt(s.lastExit?.breakoutTop,0)})</b></div>` : ''}
       <div class="rline"><span>Entry (last BUY)</span><b>₹${fmt(s.lastBuy?.price,0)}</b></div>
       <div class="rline"><span>Current stop</span><b>${s.active ? '₹'+fmt(s.currentSL,0) : '—'}</b></div>
-      <div class="rline"><span>Target (box top + height)</span><b>₹${fmt(s.target,0)}</b></div>
+      <div class="rline"><span>Target (current box top + height)</span><b>₹${fmt(s.target,0)}</b></div>
+      <div class="rline"><span>Entry target (projected at BUY)</span><b>₹${fmt(s.entryTarget,0)}</b></div>
       <div class="rline"><span>Risk from current price</span><b>${fmt(s.riskPct,1)}%</b></div>
       <div class="rline"><span>Upside to target</span><b>${pct(s.upside,1)}</b></div>
       <div class="rline"><span>Volume ratio (breakout)</span><b class="${s.volRatio>=1.5?'pass':'fail'}">${s.volRatio!=null?s.volRatio.toFixed(2)+'× (min 1.5×)':'—'}</b></div>

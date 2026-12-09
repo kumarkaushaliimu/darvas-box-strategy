@@ -165,11 +165,11 @@ function emaSeries(vals, p) {
     // ---- Recommended-buy evaluation (hard filters + score) ----
     const isActive = activePosition;
     const currentSL = lastSL ? lastSL.newSL : (lastBuy ? lastBuy.initialSL : null);
-    // For an open trade the measured move belongs to the box we bought, not to a
-    // later box that may have formed after a previous trade was closed.
-    const target = isActive && lastBuy?.target != null
-      ? lastBuy.target
-      : (box ? box.top + (box.height || 0) : null);
+    // Measured move of the CURRENT confirmed box. For an open trade this must
+    // ratchet up with each new higher box (and with the trailing stop) — using
+    // the entry box's target leaves a stale number below the current stop.
+    const target = box ? box.top + (box.height || 0) : null;
+    const entryTarget = lastBuy?.target ?? null; // informational: target projected at BUY
     const riskPct = (currentSL != null && price) ? (price - currentSL) / price * 100 : null;
     const upside = (target != null && price) ? (target / price - 1) * 100 : null;
     const buyAgeDays = lastBuy ? Math.floor((Date.now() - new Date(lastBuy.date).getTime()) / 86400000) : null;
@@ -213,7 +213,7 @@ function emaSeries(vals, p) {
       lastBuy, lastSL, lastExit,
       activePosition, failedBreakout,
       currentSL,
-      target,
+      target, entryTarget,
       riskPct, upside, buyAgeDays, volRatio, closeAboveTop,
       hard, passHard, buyScore, scoreParts,
       // v1.1 review metrics (informational / optional filters)
