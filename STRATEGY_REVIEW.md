@@ -51,3 +51,12 @@ Don't maximize profit alone — 20% return / 10% drawdown beats 25% / 25% drawdo
 
 ## Implementation status (v1.1)
 All high-priority metrics computed and exposed as opt-in options in `lib/box-detector.js`; V1.0 behaviour preserved as default. Edge-case state transitions implemented. Dashboard detail panels show box quality + entry metrics. Six experiments documented in README.
+
+## v1.1.1 correction (2026-12-09) — failed breakout
+Point 7 ("intraday touch vs close-based stop") exposed a real bug: the engine exited **only** on a stop hit, so a stock that broke out and then closed back below its box top stayed `ACTIVE` with a stale stop and a live target. ACME Solar is the example: BUY ₹434 vs box top ₹428, later close ₹403 (above the ₹389.9 stop) — the breakout had failed but the dashboard still showed ACTIVE / target ₹464 / stop ₹398 (a leftover from the previous, already-exited trade).
+
+Fix (default ON, opt-out flag `exitOnFailedBreakout` for old-behaviour backtests):
+- After a BUY, a daily **close below the entry box top** emits `EXIT` at the close with reason `Failed breakout (close below box top)` and `breakoutTop`. Close-based, so an intraday wick does not shake out a valid trade; stop hits retain priority if both occur the same day.
+- `RAISE_SL` / `EXIT` are scoped to signals after the latest BUY, so a stop from an exited trade cannot leak into the next one.
+- Dashboard: `FAILED` status tag, invalidation price/level shown, stop blanked when no position is open.
+- `test.js` now asserts both the worked example and the ACME-style failed breakout (and the opt-out). Run `npm test`.
