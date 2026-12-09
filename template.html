@@ -507,7 +507,7 @@ function renderRec(){
     const sc=[
       ['Relative strength vs NIFTY',sp.relativeStrength,25],['52-week high proximity',sp.highProximity,15],
       ['Breakout volume strength',sp.volumeStrength,15],['Trend alignment (50/200 DMA)',sp.trendAlignment,15],
-      ['Reward/risk at latest close',sp.projectedRR,15],['Fresh signal',sp.freshness,10],['Risk efficiency',sp.riskEfficiency,5],
+      ['Reward/risk at latest close',sp.projectedRR,15],['Signal recency',sp.freshness,10],['Risk efficiency',sp.riskEfficiency,5],
     ].map(([n,v,m])=>'<div class="rline"><span>'+n+'</span><b>'+Number(v||0).toFixed(0)+' / '+m+'</b></div>').join('');
     d.innerHTML='<td colspan="13"><div class="dinner"><div class="dcol"><h4>Entry rule checks</h4>'+why+'</div><div class="dcol"><h4>Fresh-entry score ('+s.entryScore+'/100)</h4>'+sc+'</div><div class="dcol"><h4>Proposed trade reference</h4>'+
       '<div class="rline"><span>Signal date / age</span><b>'+s.lastBuy.date+' / '+s.signalAgeDays+' calendar days ago</b></div>'+ 
@@ -535,7 +535,7 @@ $('#recmethod').innerHTML='<h3>Fresh-entry rules — all conditions must pass</h
   '<li>Breakout volume ≥1.5× prior 20-day average<b>required</b></li><li>50 DMA rising; price above 200 DMA; RS positive<b>required</b></li>'+
   '</ul></div><div class="box"><h4>Ranking (100 points)</h4><ul><li>Relative strength vs NIFTY<b>25</b></li>'+
   '<li>52-week high proximity<b>15</b></li><li>Breakout volume strength<b>15</b></li><li>Trend alignment<b>15</b></li>'+
-  '<li>Reward/risk at latest close<b>15</b></li><li>Fresh signal<b>10</b></li><li>Risk efficiency<b>5</b></li></ul></div></div>'+
+  '<li>Reward/risk at latest close<b>15</b></li><li>Signal recency: 0–3d / 4–7d / 8–14d<b>10 / 8 / 6</b></li><li>Risk efficiency<b>5</b></li></ul></div></div>'+
   '<p>BUY signals from the latest 14 calendar days (including the scan date) are eligible. Signal age is shown and contributes to ranking: 0–3 days = 10 points, 4–7 days = 8 points, 8–14 days = 6 points. Signals older than 14 days and positions with a subsequent EXIT are excluded. Entry, stop, risk and reward/risk are recalculated using the latest completed-session close. Evaluate the next session opening price and recompute risk before placing an order. This screen does not send orders.</p>';
 renderRec();
 render();
