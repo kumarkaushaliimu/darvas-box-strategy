@@ -155,16 +155,16 @@
       <thead><tr>
         <th class="l" data-key="name" style="width:190px">Company</th>
         <th class="l" data-key="sector" style="width:120px">Sector</th>
-        <th data-key="price">Price</th>
+        <th data-key="entryPrice">Reference Entry</th>
         <th class="l" data-key="status">Status</th>
         <th data-key="boxTop">Box Top</th>
         <th data-key="boxBottom">Box Bottom</th>
         <th data-key="heightPct">Box %</th>
-        <th data-key="currentSL">Stop Loss</th>
-        <th data-key="target">Measured Target</th>
-        <th data-key="riskPct">Risk %</th>
-        <th data-key="upside">Reward %</th>
-        <th data-key="volRatio" title="Breakout-day volume / 20-day average">Vol Ratio</th>
+        <th data-key="entryStop">Stop Loss</th>
+        <th data-key="entryTarget">Measured Target</th>
+        <th data-key="entryRiskPct">Risk %</th>
+        <th data-key="entryRewardPct">Reward %</th>
+        <th data-key="entryVolume" title="Breakout-day volume / 20-day average">Vol Ratio</th>
         <th data-key="closeAbove" title="Latest closing price above the current box top">Close&gt;Top</th>
         <th data-key="dma50SlopePct" title="50 DMA change over last 10 sessions">50 DMA Slope</th>
         <th data-key="rs3m">RS 3M</th>
@@ -207,12 +207,12 @@
         <thead><tr>
           <th class="l" data-key="name" style="width:180px">Company</th>
           <th class="l" data-key="sector" style="width:120px">Sector</th>
-          <th data-key="buyScore">Entry Score</th>
+          <th data-key="entryScore">Entry Score</th>
           <th data-key="price">Price</th>
-          <th data-key="buyAgeDays">Signal Date</th>
+          <th data-key="signalDate">Signal Date</th>
           <th data-key="riskPct">Risk %</th>
           <th data-key="upside">Upside</th>
-          <th data-key="rr">Reward/Risk</th>
+          <th data-key="entryRR">Reward/Risk</th>
           <th data-key="volRatio">Vol Ratio</th>
           <th data-key="dma50SlopePct">50 DMA Slope</th>
           <th data-key="closeAbove">Close&gt;Top</th>
@@ -432,7 +432,7 @@ const freshCandidates = stocks.map(s => {
     riskEfficiency: entryRiskPct == null ? 0 : cap(5 - entryRiskPct * (5 / 12), 5),
   };
   const buyScore = Math.round(Object.values(scoreParts).reduce((a,b)=>a+b,0));
-  return {...s, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
+  return {...s, signalDate, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
     entryRewardPct, entryRR, breakoutTop:boxTop, entryHard:hard, entryScore:buyScore, entryScoreParts:scoreParts};
 }).filter(s => Object.values(s.entryHard).every(Boolean))
   .sort((a,b) => b.entryScore-a.entryScore);
@@ -475,7 +475,7 @@ function renderRec(){
   if(rstate.filter==='80')out=out.filter(s=>s.entryScore>=80);
   else if(rstate.filter==='above')out=out.filter(s=>s.price>s.breakoutTop);
   const k=rstate.key,dir=rstate.dir;
-  out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector')return (av||'').localeCompare(bv||'')*dir;if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
+  out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'||k==='signalDate')return (av||'').localeCompare(bv||'')*dir;if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
   $('#reccount').textContent=out.length+' of '+freshCandidates.length+' fresh entries';
   $('#recbody').innerHTML=out.length?out.map((s,i)=>`<tr data-i="${i}">
     <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
