@@ -215,7 +215,7 @@
           <th data-key="entryRR">Reward/Risk</th>
           <th data-key="entryVolume">Vol Ratio</th>
           <th data-key="dma50SlopePct">50 DMA Slope</th>
-          <th data-key="closeAbove">Close&gt;Top</th>
+          <th data-key="closeAbove">Above Breakout</th>
           <th data-key="entryStop">Stop</th>
           <th data-key="entryTarget">Measured Target</th>
         </tr></thead>
@@ -433,7 +433,7 @@ const freshCandidates = stocks.map(s => {
   };
   const buyScore = Math.round(Object.values(scoreParts).reduce((a,b)=>a+b,0));
   return {...s, signalDate, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
-    entryRewardPct, entryRR, breakoutTop:boxTop, entryHard:hard, entryScore:buyScore, entryScoreParts:scoreParts};
+    entryRewardPct, entryRR, breakoutTop:boxTop, closeAbove:hard.breakoutHolding, entryHard:hard, entryScore:buyScore, entryScoreParts:scoreParts};
 }).filter(s => Object.values(s.entryHard).every(Boolean))
   .sort((a,b) => b.entryScore-a.entryScore);
 
