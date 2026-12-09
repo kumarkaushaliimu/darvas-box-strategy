@@ -223,7 +223,8 @@ function emaSeries(vals, p) {
       activePosition,
       currentSL,
       target,
-      riskPct, upside, buyAgeDays, volRatio, closeAboveTop,
+      riskPct, upside, buyAgeDays, volRatio,
+      closeAboveTop, closeAbove: closeAboveTop,
       hard, passHard, buyScore, scoreParts,
       // v1.1 review metrics (informational / optional filters)
       atr14: (() => { const a = atrSeriesFromCandles(candles); return a.length ? a[a.length - 1] : null; })(),
