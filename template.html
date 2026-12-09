@@ -113,7 +113,7 @@
       <div><label>Trading capital (₹)</label><input id="capital" type="number" value="500000"></div>
       <div><label>Risk per trade (%)</label><input id="riskpct" type="number" value="1" step="0.1"></div>
       <div><label>Entry price (₹)</label><input id="entry" type="number" value="504"></div>
-      <div><label>Stop loss (₹)</label><input id="sl" type="number" value="472"></div>
+      <div><label>Stop Loss loss (₹)</label><input id="sl" type="number" value="472"></div>
       <button class="btn" id="calcBtn">Calculate</button>
     </div>
     <div class="calcout">
@@ -121,13 +121,13 @@
       <div>Max loss allowed<b id="oMax">—</b></div>
       <div>Quantity (shares)<b id="oQty">—</b></div>
       <div>Investment amount<b id="oInv">—</b></div>
-      <div>Risk %<b id="oPct">—</b></div>
+      <div>Entry Risk %<b id="oPct">—</b></div>
     </div>
   </div>
 
   <div class="tabs">
     <button class="tab active" data-sec="all" style="--tc:var(--cyan)">📊 All Stocks <span class="badge" id="badgeAll">0</span></button>
-    <button class="tab" data-sec="rec" style="--tc:var(--green)">✅ Recommended Buys <span class="badge" id="badgeRec">0</span></button>
+    <button class="tab" data-sec="rec" style="--tc:var(--green)">🟢 Fresh Entries <span class="badge" id="badgeRec">0</span></button>
   </div>
 
   <div id="sec-all" class="secview active">
@@ -182,7 +182,7 @@
   <!-- RECOMMENDED BUYS -->
   <div id="sec-rec" class="secview">
     <div class="macrohead">
-      <div><h2>Recommended Buys</h2><div class="sub">Stocks passing ALL hard filters below, ranked by a 0–100 buy score. These are rule-based candidates — verify before trading.</div></div>
+      <div><h2>Fresh Entry Candidates</h2><div class="sub">Only BUY signals generated on the latest scan date that still satisfy every entry rule. Older open positions are excluded.</div></div>
     </div>
     <div class="filterbox" id="hardFilters"></div>
     <div class="kpis" id="recKpis" style="grid-template-columns:repeat(4,1fr)"></div>
@@ -190,7 +190,7 @@
       <div class="search"><input id="recsearch" placeholder="Search company or symbol…"></div>
       <select id="recsector"><option value="">All sectors</option></select>
       <div class="pill" id="recfilter">
-        <button class="on" data-f="all">All recommended</button>
+        <button class="on" data-f="all">All fresh entries</button>
         <button data-f="80">Score ≥80</button>
         <button data-f="above">Above box top</button>
       </div>
@@ -200,24 +200,24 @@
     <div class="tablecard">
       <div class="legend">
         <span><i style="background:var(--green)"></i> Buy score (0–100) — higher is better</span>
-        <span>Hard filters all pass: active · fresh ≤14d · risk ≤12% · reward ≥1.5× · volume ≥1.5× · 50 DMA rising · above 200 DMA · RS positive</span>
+        <span>All rules must pass: BUY today · active · close above breakout top · risk ≤12% · reward/risk ≥1.5× · volume ≥1.5× · trend and RS positive</span>
         <span>Click a row to see why it passed and the trade setup</span>
       </div>
       <div class="scroll"><table id="rectbl">
         <thead><tr>
           <th class="l" data-key="name" style="width:180px">Company</th>
           <th class="l" data-key="sector" style="width:120px">Sector</th>
-          <th data-key="buyScore">Buy Score</th>
-          <th data-key="price">Price</th>
-          <th data-key="buyAgeDays">Signal Age</th>
-          <th data-key="riskPct">Risk %</th>
-          <th data-key="upside">Upside</th>
-          <th data-key="rr">R:R</th>
-          <th data-key="volRatio">Vol Ratio</th>
+          <th data-key="entryScore">Entry Score</th>
+          <th data-key="entryPrice">Reference Entry</th>
+          <th data-key="signalDate">Signal Date</th>
+          <th data-key="entryRiskPct">Entry Risk %</th>
+          <th data-key="entryRewardPct">Reward %</th>
+          <th data-key="entryRR">Reward/Risk</th>
+          <th data-key="entryVolume">Vol Ratio</th>
           <th data-key="dma50SlopePct">50 DMA Slope</th>
-          <th data-key="closeAbove">Close&gt;Top</th>
-          <th data-key="currentSL">Stop</th>
-          <th data-key="target">Target</th>
+          <th data-key="closeAbove">Above Breakout</th>
+          <th data-key="entryStop">Stop</th>
+          <th data-key="entryTarget">Measured Target</th>
         </tr></thead>
         <tbody id="recbody"></tbody>
       </table></div>
@@ -389,10 +389,56 @@ $('#method').innerHTML=`<h3>Darvas Box — system rules (from the reference guid
   <div class="box"><h4>6 · Edge-case rules</h4><ul><li>Breakout before bottom confirm → box invalidated (missed)</li><li>New high during bottom confirm → box resets</li><li>Volume uses previous 20 sessions (excludes breakout day)</li><li>Entry at actual close, not box top</li></ul></div>
 </div><p>V1.0 behaviour is the default. The v1.1 metrics are computed for every box and shown in detail panels — NOT enforced as filters, so you can backtest them independently (breakout margin, projected R:R, ATR buffer, box quality, trailing models: pure/ATR/MA) before adopting them.</p>`;
 
-/* ---------- Recommended Buys ---------- */
-const recStocks = stocks.filter(s => s.passHard).sort((a,b) => (b.buyScore||0)-(a.buyScore||0));
+/* ---------- Fresh Entry Screen ---------- */
+// A candidate is fresh only when the BUY signal was generated on the latest scan date.
+// This deliberately excludes historical open positions, even if they remain profitable.
+const scanDate = String(DATA.generatedAt || '').slice(0, 10);
+const freshCandidates = stocks.map(s => {
+  const buy = s.lastBuy;
+  const signalDate = String(buy?.date || '').slice(0, 10);
+  const entry = s.price; // latest completed-session close; the signal is only actionable after close
+  const stop = s.currentSL ?? buy?.initialSL ?? null;
+  const target = buy?.target ?? null; // measured move fixed from the breakout box
+  const boxTop = buy?.boxTop ?? null;
+  const riskPerShare = (entry != null && stop != null) ? entry - stop : null;
+  const rewardPerShare = (entry != null && target != null) ? target - entry : null;
+  const entryRiskPct = (riskPerShare != null && entry > 0 && riskPerShare > 0)
+    ? riskPerShare / entry * 100 : null;
+  const entryRewardPct = (rewardPerShare != null && entry > 0 && rewardPerShare > 0)
+    ? rewardPerShare / entry * 100 : null;
+  const entryRR = (riskPerShare > 0 && rewardPerShare > 0)
+    ? rewardPerShare / riskPerShare : null;
+  const hard = {
+    newSignal: signalDate === scanDate,
+    positionOpen: !!s.activePosition,
+    breakoutHolding: boxTop != null && entry != null && entry > boxTop,
+    stopValid: stop != null && entry != null && stop > 0 && stop < entry,
+    riskOk: entryRiskPct != null && entryRiskPct <= 12,
+    rewardOk: entryRR != null && entryRR >= 1.5,
+    volumeOk: buy?.volumeRatio != null && buy.volumeRatio >= 1.5,
+    slopeOk: s.dma50SlopeUp === true,
+    above200: s.above200 === true,
+    rsOk: s.rs3m != null && s.rs3m > 0,
+  };
+  const pass = Object.values(hard).every(Boolean);
+  const cap = (v, max) => Math.max(0, Math.min(max, v));
+  const scoreParts = {
+    relativeStrength: cap((s.rs3m || 0) * 2.5, 25),
+    highProximity: cap(15 + (s.nearHigh ?? -15) * 1.5, 15),
+    volumeStrength: cap(5 + (((buy?.volumeRatio ?? 1.5) - 1.5) * 5), 15),
+    trendAlignment: (s.above200 ? 5 : 0) + (s.dma50above200 ? 5 : 0) + (s.dma50SlopeUp ? 5 : 0),
+    projectedRR: cap((entryRR || 0) * 5, 15),
+    freshness: hard.newSignal ? 10 : 0,
+    riskEfficiency: entryRiskPct == null ? 0 : cap(5 - entryRiskPct * (5 / 12), 5),
+  };
+  const buyScore = Math.round(Object.values(scoreParts).reduce((a,b)=>a+b,0));
+  return {...s, signalDate, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
+    entryRewardPct, entryRR, breakoutTop:boxTop, closeAbove:hard.breakoutHolding, entryHard:hard, entryScore:buyScore, entryScoreParts:scoreParts};
+}).filter(s => Object.values(s.entryHard).every(Boolean))
+  .sort((a,b) => b.entryScore-a.entryScore);
+
 $('#badgeAll').textContent = stocks.length;
-$('#badgeRec').textContent = recStocks.length;
+$('#badgeRec').textContent = freshCandidates.length;
 
 $$('.tab').forEach(b => b.addEventListener('click', () => {
   $$('.tab').forEach(x=>x.classList.remove('active'));
@@ -401,104 +447,92 @@ $$('.tab').forEach(b => b.addEventListener('click', () => {
   $('#sec-'+b.dataset.sec).classList.add('active');
 }));
 
-const HARD_LABELS = {
-  active:'Active BUY', fresh:'Signal ≤14d', riskOk:'Risk ≤12%', rewardOk:'Reward ≥1.5×',
-  volumeOk:'Volume ≥1.5×', slopeOk:'50 DMA rising', above200:'Above 200 DMA', rsOk:'RS positive'
+const ENTRY_LABELS = {
+  newSignal:'BUY signal today', positionOpen:'No prior exit / position open',
+  breakoutHolding:'Latest close above breakout top', stopValid:'Stop below entry',
+  riskOk:'Entry risk ≤12%', rewardOk:'Reward/risk ≥1.5×',
+  volumeOk:'Breakout volume ≥1.5×', slopeOk:'50 DMA rising',
+  above200:'Above 200 DMA', rsOk:'RS positive vs Nifty'
 };
-$('#hardFilters').innerHTML = Object.entries(HARD_LABELS).map(([k,v])=>`<span class="fchip pass">✓ <b>${v}</b></span>`).join('');
+$('#hardFilters').innerHTML = Object.values(ENTRY_LABELS).map(v=>'<span class="fchip pass">✓ <b>'+v+'</b></span>').join('');
 $('#recKpis').innerHTML = [
-  {l:'Recommended',v:recStocks.length,n:'pass all filters',k:'var(--green)'},
-  {l:'Score ≥80',v:recStocks.filter(s=>s.buyScore>=80).length,n:'top ranked',k:'var(--cyan)'},
-  {l:'Above box top',v:recStocks.filter(s=>s.closeAbove).length,n:'breakout holding',k:'var(--amber)'},
-  {l:'Avg score',v:recStocks.length?(recStocks.reduce((a,s)=>a+s.buyScore,0)/recStocks.length).toFixed(0):'—',n:'of 100',k:'var(--violet)'},
-].map(x=>`<div class="kpi" style="--k:${x.k}"><div class="l">${x.l}</div><div class="v">${x.v}</div><div class="n">${x.n}</div></div>`).join('');
+  {l:'Fresh entries',v:freshCandidates.length,n:'all entry rules pass',k:'var(--green)'},
+  {l:'Score ≥80',v:freshCandidates.filter(s=>s.entryScore>=80).length,n:'higher-ranked setups',k:'var(--cyan)'},
+  {l:'Breakout volume',v:freshCandidates.length? (freshCandidates.reduce((a,s)=>a+s.lastBuy.volumeRatio,0)/freshCandidates.length).toFixed(1)+'×':'—',n:'average at breakout',k:'var(--amber)'},
+  {l:'Average entry risk',v:freshCandidates.length? (freshCandidates.reduce((a,s)=>a+s.entryRiskPct,0)/freshCandidates.length).toFixed(1)+'%':'—',n:'at latest close',k:'var(--violet)'},
+].map(x=>'<div class="kpi" style="--k:'+x.k+'"><div class="l">'+x.l+'</div><div class="v">'+x.v+'</div><div class="n">'+x.n+'</div></div>').join('');
 
-const recsectors=[...new Set(recStocks.map(s=>s.sector).filter(Boolean))].sort();
-$('#recsector').insertAdjacentHTML('beforeend', recsectors.map(s=>`<option>${s}</option>`).join(''));
-const rstate={q:'',sector:'',filter:'all',key:'buyScore',dir:-1};
+const recsectors=[...new Set(freshCandidates.map(s=>s.sector).filter(Boolean))].sort();
+$('#recsector').insertAdjacentHTML('beforeend', recsectors.map(s=>'<option>'+s+'</option>').join(''));
+const rstate={q:'',sector:'',filter:'all',key:'entryScore',dir:-1};
 $('#recsearch').addEventListener('input',e=>{rstate.q=e.target.value.trim().toLowerCase();renderRec();});
 $('#recsector').addEventListener('change',e=>{rstate.sector=e.target.value;renderRec();});
 $('#recfilter').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$('#recfilter').children].forEach(x=>x.classList.remove('on'));b.classList.add('on');rstate.filter=b.dataset.f;renderRec();});
 $$('#rectbl thead th[data-key]').forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.key;if(rstate.key===k)rstate.dir*=-1;else{rstate.key=k;rstate.dir=-1;}renderRec();}));
 
 function renderRec(){
-  let out=recStocks.filter(s=>(!rstate.q||(s.name||'').toLowerCase().includes(rstate.q)||(s.symbol||'').toLowerCase().includes(rstate.q))&&(!rstate.sector||s.sector===rstate.sector));
-  if(rstate.filter==='80')out=out.filter(s=>s.buyScore>=80);
-  else if(rstate.filter==='above')out=out.filter(s=>s.closeAbove);
+  let out=freshCandidates.filter(s=>(!rstate.q||(s.name||'').toLowerCase().includes(rstate.q)||(s.symbol||'').toLowerCase().includes(rstate.q))&&(!rstate.sector||s.sector===rstate.sector));
+  if(rstate.filter==='80')out=out.filter(s=>s.entryScore>=80);
+  else if(rstate.filter==='above')out=out.filter(s=>s.price>s.breakoutTop);
   const k=rstate.key,dir=rstate.dir;
-  out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'){return (av||'').localeCompare(bv||'')*dir;}if(k==='closeAbove'){av=av===true?1:0;bv=bv===true?1:0;}if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
-  $('#reccount').textContent=out.length+' of '+recStocks.length+' stocks';
-  $('#recbody').innerHTML=out.length?out.map((s,i)=>{
-    const rr=s.riskPct>0?(s.upside/s.riskPct):null;
-    return `<tr data-i="${i}">
-      <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
-      <td class="l"><div class="sect" title="${s.sector}">${s.sector}</div></td>
-      <td><b style="color:${s.buyScore>=80?'var(--green)':(s.buyScore>=60?'var(--amber)':'var(--muted)')};font-size:14px">${s.buyScore}</b></td>
-      <td>${fmt(s.price,0)}</td>
-      <td>${s.buyAgeDays}d</td>
-      <td class="${s.riskPct<=12?'pass':'fail'}">${fmt(s.riskPct,1)}%</td>
-      <td class="pass">${pct(s.upside,1)}</td>
-      <td>${rr!=null?rr.toFixed(1)+'×':'—'}</td>
-      <td class="pass">${s.volRatio?.toFixed(2)}×</td>
-      <td class="pass">${pct(s.dma50SlopePct,1)}</td>
-      <td class="${s.closeAbove?'pass':'fail'}">${s.closeAbove?'Yes':'No'}</td>
-      <td>${fmt(s.currentSL,0)}</td>
-      <td>${fmt(s.target,0)}</td>
-    </tr>`;
-  }).join(''):'<tr><td colspan="13" class="empty">No stocks pass the filters</td></tr>';
+  out.sort((a,b)=>{let av=a[k],bv=b[k];if(k==='name'||k==='sector'||k==='signalDate')return (av||'').localeCompare(bv||'')*dir;if(av==null)av=-Infinity;if(bv==null)bv=-Infinity;return (av-bv)*dir;});
+  $('#reccount').textContent=out.length+' of '+freshCandidates.length+' fresh entries';
+  $('#recbody').innerHTML=out.length?out.map((s,i)=>`<tr data-i="${i}">
+    <td class="l"><div class="cname">${s.name}</div><div class="csym">${s.symbol}</div></td>
+    <td class="l"><div class="sect" title="${s.sector}">${s.sector}</div></td>
+    <td><b style="color:${s.entryScore>=80?'var(--green)':(s.entryScore>=60?'var(--amber)':'var(--muted)')};font-size:14px">${s.entryScore}</b></td>
+    <td>${fmt(s.entryPrice,2)}</td>
+    <td>${s.lastBuy.date}</td>
+    <td class="${s.entryRiskPct<=12?'pass':'fail'}">${fmt(s.entryRiskPct,1)}%</td>
+    <td class="pass">${pct(s.entryRewardPct,1)}</td>
+    <td>${fmt(s.entryRR,2)}×</td>
+    <td class="pass">${fmt(s.lastBuy.volumeRatio,2)}×</td>
+    <td class="pass">${pct(s.dma50SlopePct,1)}</td>
+    <td class="pass">Yes</td>
+    <td>${fmt(s.entryStop,2)}</td>
+    <td>${fmt(s.entryTarget,2)}</td>
+  </tr>`).join(''):'<tr><td colspan="13" class="empty">No fresh entry signals pass every rule for '+scanDate+'. Historical open positions are intentionally excluded.</td></tr>';
   $$('#recbody tr[data-i]').forEach(tr=>tr.addEventListener('click',()=>{
     const nx=tr.nextElementSibling;if(nx&&nx.classList.contains('detail')){nx.remove();tr.classList.remove('open');return;}
     $$('#recbody .detail').forEach(x=>x.remove());$$('#recbody tr[data-i]').forEach(x=>x.classList.remove('open'));
     const s=out[+tr.dataset.i];tr.classList.add('open');
     const d=document.createElement('tr');d.className='detail';
-    const why=Object.entries(HARD_LABELS).map(([k,v])=>`<div class="rline"><span>${v}</span><b class="${s.hard[k]?'pass':'fail'}">${s.hard[k]?'✓ PASS':'✗ FAIL'}</b></div>`).join('');
-    const sp=s.scoreParts||{};
+    const why=Object.entries(ENTRY_LABELS).map(([k,v])=>'<div class="rline"><span>'+v+'</span><b class="pass">✓ PASS</b></div>').join('');
+    const sp=s.entryScoreParts;
     const sc=[
-      ['Relative strength vs NIFTY',sp.relativeStrength,25],
-      ['52-week high proximity',sp.highProximity,15],
-      ['Breakout volume strength',sp.volumeStrength,15],
-      ['Trend alignment (50/200 DMA)',sp.trendAlignment,15],
-      ['Projected reward/risk',sp.projectedRR,15],
-      ['Breakout freshness',sp.freshness,10],
-      ['Risk efficiency',sp.riskEfficiency,5],
-    ].map(([n,v,m])=>`<div class="rline"><span>${n}</span><b>${(v||0).toFixed(0)} / ${m}</b></div>`).join('');
-    d.innerHTML=`<td colspan="13"><div class="dinner">
-      <div class="dcol"><h4>Why it passed (all hard filters)</h4>${why}</div>
-      <div class="dcol"><h4>Buy score breakdown (${s.buyScore}/100)</h4>${sc}</div>
-      <div class="dcol"><h4>Trade setup</h4>
-        <div class="rline"><span>Entry (BUY signal)</span><b>₹${fmt(s.lastBuy?.price,0)} on ${s.lastBuy?.date}</b></div>
-        <div class="rline"><span>Current price</span><b>₹${fmt(s.price,0)}</b></div>
-        <div class="rline"><span>Box top / bottom</span><b>₹${fmt(s.activeBox?.top,0)} / ₹${fmt(s.activeBox?.bottom,0)}</b></div>
-        <div class="rline"><span>Stop loss</span><b>₹${fmt(s.currentSL,0)}</b></div>
-        <div class="rline"><span>Target (measured move)</span><b>₹${fmt(s.target,0)}</b></div>
-        <div class="rline"><span>Volume ratio</span><b>${s.volRatio?.toFixed(2)}×</b></div>
-        <div class="rline"><span>50 DMA slope</span><b>${pct(s.dma50SlopePct,1)}</b></div>
-        <div class="rline"><span>RS 3M vs Nifty</span><b>${pct(s.rs3m,1)}</b></div>
-      </div>
-    </div></td>`;tr.after(d);
+      ['Relative strength vs NIFTY',sp.relativeStrength,25],['52-week high proximity',sp.highProximity,15],
+      ['Breakout volume strength',sp.volumeStrength,15],['Trend alignment (50/200 DMA)',sp.trendAlignment,15],
+      ['Reward/risk at latest close',sp.projectedRR,15],['Fresh signal',sp.freshness,10],['Risk efficiency',sp.riskEfficiency,5],
+    ].map(([n,v,m])=>'<div class="rline"><span>'+n+'</span><b>'+Number(v||0).toFixed(0)+' / '+m+'</b></div>').join('');
+    d.innerHTML='<td colspan="13"><div class="dinner"><div class="dcol"><h4>Entry rule checks</h4>'+why+'</div><div class="dcol"><h4>Fresh-entry score ('+s.entryScore+'/100)</h4>'+sc+'</div><div class="dcol"><h4>Proposed trade reference</h4>'+
+      '<div class="rline"><span>Signal date</span><b>'+s.lastBuy.date+'</b></div>'+
+      '<div class="rline"><span>Latest close / reference entry</span><b>₹'+fmt(s.entryPrice,2)+'</b></div>'+
+      '<div class="rline"><span>Breakout box top</span><b>₹'+fmt(s.breakoutTop,2)+'</b></div>'+
+      '<div class="rline"><span>Initial / latest stop</span><b>₹'+fmt(s.entryStop,2)+'</b></div>'+
+      '<div class="rline"><span>Measured-move reference target</span><b>₹'+fmt(s.entryTarget,2)+'</b></div>'+
+      '<div class="rline"><span>Risk / reward</span><b>'+fmt(s.entryRiskPct,2)+'% / '+fmt(s.entryRewardPct,2)+'%</b></div>'+
+      '<div class="rline"><span>Reward/risk</span><b>'+fmt(s.entryRR,2)+'×</b></div>'+
+      '<div class="rline"><span>Breakout volume</span><b>'+fmt(s.lastBuy.volumeRatio,2)+'×</b></div>'+
+      '<div class="rline"><span>50 DMA slope / RS</span><b>'+pct(s.dma50SlopePct,1)+' / '+pct(s.rs3m,1)+'</b></div>'+
+      '</div></div></td>';tr.after(d);
   }));
 }
 $('#recexport').addEventListener('click',()=>{
-  const cols=['name','symbol','sector','buyScore','price','buyAgeDays','riskPct','upside','volRatio','dma50SlopePct','closeAbove','currentSL','target'];
-  const rows=[cols.join(',')];for(const s of recStocks)rows.push(cols.map(c=>{let v=s[c];if(v==null)return'';if(typeof v==='string')return'"'+v.replace(/"/g,'""')+'"';return v;}).join(','));
-  const b=new Blob([rows.join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='darvas_recommended_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+  const cols=['name','symbol','sector','entryScore','entryPrice','lastBuy.date','entryRiskPct','entryRewardPct','entryRR','lastBuy.volumeRatio','dma50SlopePct','breakoutTop','entryStop','entryTarget'];
+  const rows=[cols.join(',')];
+  for(const s of freshCandidates){const vals=[s.name,s.symbol,s.sector,s.entryScore,s.entryPrice,s.lastBuy.date,s.entryRiskPct,s.entryRewardPct,s.entryRR,s.lastBuy.volumeRatio,s.dma50SlopePct,s.breakoutTop,s.entryStop,s.entryTarget];rows.push(vals.map(v=>{if(v==null)return'';if(typeof v==='string')return '"'+v.replace(/"/g,'""')+'"';return v;}).join(','));}
+  const b=new Blob([rows.join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='darvas_fresh_entries_'+scanDate+'.csv';a.click();
 });
-$('#recmethod').innerHTML=`<h3>How recommendations are selected</h3><div class="grid">
-  <div class="box"><h4>Hard filters (must ALL pass)</h4><ul>
-    <li>Active BUY signal, no EXIT<b>required</b></li><li>Signal age ≤ 14 days<b>fresh</b></li>
-    <li>Risk from price to stop ≤ 12%<b>required</b></li><li>Upside ≥ 1.5× risk<b>required</b></li>
-    <li>Breakout volume ≥ 1.5× avg<b>required</b></li><li>50 DMA slope positive<b>required</b></li>
-    <li>Price above 200 DMA<b>required</b></li><li>RS 3M positive vs Nifty<b>required</b></li>
-  </ul></div>
-  <div class="box"><h4>Buy score (100 pts)</h4><ul>
-    <li>Relative strength vs NIFTY<b>25</b></li><li>52-week high proximity<b>15</b></li>
-    <li>Breakout volume strength<b>15</b></li><li>Trend alignment (50/200 DMA)<b>15</b></li>
-    <li>Projected reward/risk<b>15</b></li><li>Breakout freshness<b>10</b></li>
-    <li>Risk efficiency<b>5</b></li>
-  </ul></div>
-</div><p>These are rule-based candidates from delayed daily data, not recommendations to buy. Verify the current price, recompute risk at your actual entry, and apply your own position sizing before trading. "Close above box top" is only a 10-point confidence bonus — a stock below it can still be valid if it is consolidating into a new higher box and its stop is intact.</p>`;
+$('#recmethod').innerHTML='<h3>Fresh-entry rules — all conditions must pass</h3><div class="grid"><div class="box"><h4>Entry eligibility</h4><ul>'+
+  '<li>BUY signal date equals latest scan date<b>required</b></li><li>Position remains open; no EXIT<b>required</b></li>'+
+  '<li>Latest close remains above breakout box top<b>required</b><li>Stop is below reference entry<b>required</b></li>'+
+  '<li>Risk at latest close ≤12%<b>required</b></li><li>Measured-move reward/risk ≥1.5×<b>required</b></li>'+
+  '<li>Breakout volume ≥1.5× prior 20-day average<b>required</b></li><li>50 DMA rising; price above 200 DMA; RS positive<b>required</b></li>'+
+  '</ul></div><div class="box"><h4>Ranking (100 points)</h4><ul><li>Relative strength vs NIFTY<b>25</b></li>'+
+  '<li>52-week high proximity<b>15</b></li><li>Breakout volume strength<b>15</b></li><li>Trend alignment<b>15</b></li>'+
+  '<li>Reward/risk at latest close<b>15</b></li><li>Fresh signal<b>10</b></li><li>Risk efficiency<b>5</b></li></ul></div></div>'+
+  '<p>Only BUY signals dated '+scanDate+' are eligible. Existing open trades and older breakouts are excluded. Entry and stop are reference levels from delayed daily data; evaluate the next session opening price and recompute risk before placing an order. This screen does not send orders.</p>';
 renderRec();
-
 render();
 </script>
 </body>
