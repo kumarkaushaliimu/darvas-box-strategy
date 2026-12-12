@@ -182,7 +182,7 @@
   <!-- RECOMMENDED BUYS -->
   <div id="sec-rec" class="secview">
     <div class="macrohead">
-      <div><h2>Fresh Entry Candidates</h2><div class="sub">Only BUY signals generated on the latest scan date that still satisfy every entry rule. Older open positions are excluded.</div></div>
+      <div><h2>Fresh Entry Candidates</h2><div class="sub">Recent strategy BUY signals (last 14 calendar days) that remain valid at the latest completed close. Recheck the executable price before entry.</div></div>
     </div>
     <div class="filterbox" id="hardFilters"></div>
     <div class="kpis" id="recKpis" style="grid-template-columns:repeat(4,1fr)"></div>
@@ -209,7 +209,7 @@
           <th class="l" data-key="sector" style="width:120px">Sector</th>
           <th data-key="entryScore">Entry Score</th>
           <th data-key="entryPrice">Reference Entry</th>
-          <th data-key="signalDate">Signal Date</th>
+          <th data-key="signalDate">Signal Date / Age</th>
           <th data-key="entryRiskPct">Entry Risk %</th>
           <th data-key="entryRewardPct">Reward %</th>
           <th data-key="entryRR">Reward/Risk</th>
@@ -413,9 +413,10 @@ const freshCandidates = stocks.map(s => {
     ? rewardPerShare / entry * 100 : null;
   const entryRR = (riskPerShare > 0 && rewardPerShare > 0)
     ? rewardPerShare / riskPerShare : null;
+  const ageBand = signalAgeDays == null ? 'Unknown' : signalAgeDays <= 3 ? 'Fresh' : signalAgeDays <= 7 ? 'Recent' : signalAgeDays <= 10 ? 'Aging' : 'Near expiry';
   const hard = {
     newSignal: signalAgeDays != null && signalAgeDays >= 0 && signalAgeDays <= FRESH_WINDOW_DAYS,
-    positionOpen: !!s.activePosition,
+    positionOpen: !!s.activePosition && !s.lastExit,
     breakoutHolding: boxTop != null && entry != null && entry > boxTop,
     stopValid: stop != null && entry != null && stop > 0 && stop < entry,
     riskOk: entryRiskPct != null && entryRiskPct <= 12,
@@ -437,7 +438,7 @@ const freshCandidates = stocks.map(s => {
     riskEfficiency: entryRiskPct == null ? 0 : cap(5 - entryRiskPct * (5 / 12), 5),
   };
   const buyScore = Math.round(Object.values(scoreParts).reduce((a,b)=>a+b,0));
-  return {...s, signalDate, signalAgeDays, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
+  return {...s, signalDate, signalAgeDays, ageBand, entryVolume:buy?.volumeRatio ?? null, entryPrice:entry, entryStop:stop, entryTarget:target, entryRiskPct,
     entryRewardPct, entryRR, breakoutTop:boxTop, closeAbove:hard.breakoutHolding, entryHard:hard, entryScore:buyScore, entryScoreParts:scoreParts};
 }).filter(s => Object.values(s.entryHard).every(Boolean))
   .sort((a,b) => b.entryScore-a.entryScore);
@@ -453,7 +454,7 @@ $$('.tab').forEach(b => b.addEventListener('click', () => {
 }));
 
 const ENTRY_LABELS = {
-  newSignal:'BUY signal within last 14 calendar days', positionOpen:'No prior exit / position open',
+  newSignal:'Strategy BUY signal within last 14 calendar days', positionOpen:'Strategy BUY remains open; no subsequent EXIT',
   breakoutHolding:'Latest close above breakout top', stopValid:'Stop below entry',
   riskOk:'Entry risk ≤12%', rewardOk:'Reward/risk ≥1.5×',
   volumeOk:'Breakout volume ≥1.5×', slopeOk:'50 DMA rising',
@@ -529,14 +530,14 @@ $('#recexport').addEventListener('click',()=>{
   const b=new Blob([rows.join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='darvas_fresh_entries_'+scanDate+'.csv';a.click();
 });
 $('#recmethod').innerHTML='<h3>Fresh-entry rules — all conditions must pass</h3><div class="grid"><div class="box"><h4>Entry eligibility</h4><ul>'+
-  '<li>BUY signal generated within the last 14 calendar days<b>required</b></li><li>Position remains open; no EXIT<b>required</b></li>'+ 
+  '<li>Strategy BUY signal within the last 14 calendar days<b>required</b></li><li>No EXIT after that strategy BUY<b>required</b></li>'+ 
   '<li>Latest close remains above breakout box top<b>required</b><li>Stop is below reference entry<b>required</b></li>'+
   '<li>Risk at latest close ≤12%<b>required</b></li><li>Measured-move reward/risk ≥1.5×<b>required</b></li>'+
   '<li>Breakout volume ≥1.5× prior 20-day average<b>required</b></li><li>50 DMA rising; price above 200 DMA; RS positive<b>required</b></li>'+
   '</ul></div><div class="box"><h4>Ranking (100 points)</h4><ul><li>Relative strength vs NIFTY<b>25</b></li>'+
   '<li>52-week high proximity<b>15</b></li><li>Breakout volume strength<b>15</b></li><li>Trend alignment<b>15</b></li>'+
   '<li>Reward/risk at latest close<b>15</b></li><li>Signal recency: 0–3d / 4–7d / 8–14d<b>10 / 8 / 6</b></li><li>Risk efficiency<b>5</b></li></ul></div></div>'+
-  '<p>BUY signals from the latest 14 calendar days (including the scan date) are eligible. Signal age is shown and contributes to ranking: 0–3 days = 10 points, 4–7 days = 8 points, 8–14 days = 6 points. Signals older than 14 days and positions with a subsequent EXIT are excluded. Entry, stop, risk and reward/risk are recalculated using the latest completed-session close. Evaluate the next session opening price and recompute risk before placing an order. This screen does not send orders.</p>';
+  '<p>BUY signals from the latest 14 calendar days (including the scan date) are eligible. Age labels: 0–3 days Fresh, 4–7 Recent, 8–10 Aging, 11–14 Near expiry. Score recency remains 10 / 8 / 6 points for 0–3 / 4–7 / 8–14 days. Signals older than 14 days and trades with a subsequent EXIT are excluded. Strategy position status refers to scanner trade history, not your personal holdings. Entry, stop, risk and reward/risk use the latest completed-session close. Before placing an order, recalculate risk and reward/risk at the expected next-session execution price; reject the entry if price is no longer above the breakout top or reward/risk falls below 1.5×. This screen does not send orders.</p>';
 renderRec();
 render();
 </script>
